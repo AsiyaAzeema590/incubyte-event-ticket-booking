@@ -1,35 +1,46 @@
-from app.models.user import User
+from app.core.security import create_access_token, hash_password, verify_password
+from app.repositories.user_repository import UserRepository
 
 
 class AuthService:
-
-    def __init__(self):
-        self.users = []
+    def __init__(self, user_repository: UserRepository):
+        self.user_repository = user_repository
 
     def register_user(
         self,
         name: str,
         email: str,
-        password: str
-    ) -> User:
-
-        existing_user = next(
-            (user for user in self.users if user.email == email),
-            None
-        )
+        password: str,
+    ):
+        existing_user = self.user_repository.find_by_email(email)
 
         if existing_user:
             raise ValueError("Email already registered")
 
-        password_hash = f"hashed_{password}"
+        password_hash = hash_password(password)
 
-        user = User(
+        return self.user_repository.create(
             name=name,
             email=email,
             password_hash=password_hash,
-            role="USER"
         )
 
-        self.users.append(user)
+    def login_user(
+        self,
+        email: str,
+        password: str,
+    ) -> str:
+        user = self.user_repository.find_by_email(email)
 
-        return user
+        if not user:
+            raise ValueError("Invalid email or password")
+
+        if not verify_password(password, user.password_hash):
+            raise ValueError("Invalid email or password")
+
+        return create_access_token(
+            {
+                "sub": str(user.id),
+                "role": user.role,
+            }
+        )
